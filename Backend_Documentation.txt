@@ -1,0 +1,404 @@
+================================================================================
+              MEDITATION GUIDE - BACKEND DOCUMENTATION
+              Node.js / Express REST API Report
+================================================================================
+
+
+1. PROBLEM UNDERSTANDING
+================================================================================
+
+Case Study: Meditation Guide - Backend API Server
+
+The objective of this backend is to provide a secure REST API for the Meditation
+Guide mobile application. The server handles user authentication operations
+including user registration, login with JWT token generation, and protected
+profile retrieval. It is built using Node.js with Express framework and uses
+MongoDB as the database for storing user data. Passwords are securely hashed
+using bcryptjs before storage, and JWT tokens are used for stateless
+authentication on protected routes.
+
+Key Goals:
+- Provide a RESTful API for user authentication (register, login, profile)
+- Securely store user credentials with bcrypt password hashing
+- Implement JWT-based authentication for stateless session management
+- Connect to MongoDB for persistent user data storage
+- Support CORS for cross-origin requests from the Flutter frontend
+- Provide middleware-based route protection for authorized endpoints
+
+
+2. APPLICATION DESIGN
+================================================================================
+
+2.1 System Architecture
+-----------------------
+
+  +------------------+          HTTP Requests          +------------------+
+  |                  |  ------>  (JSON / REST)  -----> |                  |
+  |  Flutter Mobile  |                                 |  Express Server  |
+  |  Application     |  <------  JSON Response  <----- |  (Node.js)       |
+  |                  |                                 |                  |
+  +------------------+                                 +--------+---------+
+                                                                |
+                                                                | Mongoose ODM
+                                                                |
+                                                       +--------+---------+
+                                                       |                  |
+                                                       |     MongoDB      |
+                                                       | meditationGuideDB|
+                                                       |                  |
+                                                       +------------------+
+
+2.2 API Endpoints
+-----------------
+
+  +----------------------------+--------+-------------+------------------------+
+  | Endpoint                   | Method | Auth        | Description            |
+  +----------------------------+--------+-------------+------------------------+
+  | /                          | GET    | Public      | Health check           |
+  | /api/auth/register         | POST   | Public      | Register new user      |
+  | /api/auth/login            | POST   | Public      | Login and get JWT      |
+  | /api/auth/profile          | GET    | Protected   | Get user profile       |
+  +----------------------------+--------+-------------+------------------------+
+
+2.3 Request / Response Formats
+-------------------------------
+
+  POST /api/auth/register
+    Request Body:
+      {
+        "name": "John Doe",
+        "email": "john@example.com",
+        "password": "password123"
+      }
+    Success Response (201):
+      { "message": "User registered successfully" }
+    Error Responses:
+      400: { "message": "Please fill all fields" }
+      400: { "message": "User already exists" }
+      400: { "message": "Invalid user data" }
+      500: { "message": "Server error", "error": "<details>" }
+
+  POST /api/auth/login
+    Request Body:
+      {
+        "email": "john@example.com",
+        "password": "password123"
+      }
+    Success Response (200):
+      {
+        "message": "Login successful",
+        "token": "<jwt_token>",
+        "user": {
+          "name": "John Doe",
+          "email": "john@example.com"
+        }
+      }
+    Error Responses:
+      400: { "message": "Please fill all fields" }
+      401: { "message": "Invalid email or password" }
+      500: { "message": "Server error", "error": "<details>" }
+
+  GET /api/auth/profile
+    Headers:
+      Authorization: Bearer <jwt_token>
+    Success Response (200):
+      {
+        "name": "John Doe",
+        "email": "john@example.com",
+        "createdAt": "2026-03-13T10:00:00.000Z"
+      }
+    Error Responses:
+      401: { "message": "Not authorized, no token" }
+      401: { "message": "Not authorized, token failed" }
+      404: { "message": "User not found" }
+      500: { "message": "Server error", "error": "<details>" }
+
+  GET /
+    Success Response (200):
+      { "message": "Meditation Guide API is running" }
+
+
+3. IMPLEMENTATION
+================================================================================
+
+3.1 Technology Stack
+--------------------
+  - Runtime:          Node.js
+  - Framework:        Express.js (^4.18.2)
+  - Database:         MongoDB (via Mongoose ^8.0.3)
+  - Authentication:   JSON Web Tokens - jsonwebtoken (^9.0.2)
+  - Password Hashing: bcryptjs (^2.4.3)
+  - Environment:      dotenv (^16.3.1)
+  - CORS:             cors (^2.8.5)
+  - Dev Tool:         nodemon (^3.0.2)
+
+3.2 Project Structure
+---------------------
+  backend/
+  |
+  +-- server.js                  Entry point - Express app setup, middleware, routes
+  +-- package.json               Dependencies and scripts
+  +-- .env                       Environment variables (PORT, MONGO_URI, JWT_SECRET)
+  |
+  +-- config/
+  |   +-- db.js                  MongoDB connection using Mongoose
+  |
+  +-- models/
+  |   +-- User.js                Mongoose User schema with password hashing
+  |
+  +-- controllers/
+  |   +-- authController.js      Business logic for register, login, profile
+  |
+  +-- middleware/
+  |   +-- authMiddleware.js      JWT verification middleware (protect)
+  |
+  +-- routes/
+      +-- authRoutes.js          Route definitions mapping endpoints to controllers
+
+3.3 Detailed File Descriptions
+-------------------------------
+
+  A. server.js (Entry Point)
+     - Loads environment variables from .env file using dotenv
+     - Connects to MongoDB by calling connectDB() from config/db.js
+     - Initializes Express application
+     - Applies middleware: CORS (cors()) and JSON body parser (express.json())
+     - Mounts auth routes at /api/auth
+     - Provides health check route at /
+     - Starts the server on configured PORT (default: 5000)
+
+  B. config/db.js (Database Connection)
+     - Exports an async function connectDB()
+     - Uses mongoose.connect() with the MONGO_URI from environment variables
+     - Logs successful connection host or exits process on failure
+     - Connection string: mongodb://localhost:27017/meditationGuideDB
+
+  C. models/User.js (User Model)
+     - Defines Mongoose schema with fields:
+       * name:      String, required, trimmed
+       * email:     String, required, unique, trimmed, lowercase
+       * password:  String, required, minimum 6 characters
+       * createdAt: Date, defaults to current timestamp
+     - Pre-save hook: Automatically hashes password using bcrypt (10 salt rounds)
+       before saving to database. Only runs if password field is modified.
+     - Instance method matchPassword(): Compares entered plaintext password
+       against stored bcrypt hash using bcrypt.compare()
+
+  D. controllers/authController.js (Auth Business Logic)
+     - registerUser(req, res):
+       * Validates required fields (name, email, password)
+       * Checks if user already exists by email
+       * Creates new user via User.create() (password auto-hashed by pre-save hook)
+       * Returns 201 with success message
+     - loginUser(req, res):
+       * Validates required fields (email, password)
+       * Finds user by email
+       * Verifies password using user.matchPassword()
+       * Generates JWT token with userId payload (expires in 1 day)
+       * Returns token and user info (name, email)
+     - getProfile(req, res):
+       * Reads user from req.user (set by auth middleware)
+       * Returns user's name, email, and createdAt timestamp
+     - generateToken(userId):
+       * Helper function that signs JWT with userId payload
+       * Uses JWT_SECRET from environment variables
+       * Token expires in 1 day ('1d')
+
+  E. middleware/authMiddleware.js (Route Protection)
+     - protect(req, res, next):
+       * Checks for Authorization header with "Bearer" prefix
+       * Extracts JWT token from header
+       * Verifies token using jwt.verify() with JWT_SECRET
+       * Fetches user from database by decoded userId (excludes password)
+       * Attaches user object to req.user for downstream handlers
+       * Returns 401 if no token or invalid/expired token
+
+  F. routes/authRoutes.js (Route Definitions)
+     - POST /register  -> registerUser controller (public)
+     - POST /login     -> loginUser controller (public)
+     - GET  /profile   -> protect middleware -> getProfile controller (protected)
+
+3.4 Environment Configuration
+------------------------------
+  The .env file contains:
+
+  +------------------+---------------------------------------------+
+  | Variable         | Value                                       |
+  +------------------+---------------------------------------------+
+  | PORT             | 5001                                        |
+  | MONGO_URI        | mongodb://localhost:27017/meditationGuideDB  |
+  | JWT_SECRET       | supersecretkey                              |
+  +------------------+---------------------------------------------+
+
+  Note: In production, JWT_SECRET should be a strong random string and
+  MONGO_URI should point to a secured MongoDB instance.
+
+3.5 NPM Scripts
+----------------
+  - npm start    -> node server.js       (production)
+  - npm run dev  -> nodemon server.js    (development with auto-reload)
+
+3.6 Security Features
+---------------------
+  - Passwords are never stored in plaintext; bcrypt with 10 salt rounds
+  - JWT tokens expire after 1 day for session security
+  - Protected routes require valid Bearer token in Authorization header
+  - Password field excluded from profile queries (.select('-password'))
+  - Input validation on all endpoints (required field checks)
+  - CORS enabled for cross-origin frontend access
+
+
+4. SCREENSHOTS / DEMONSTRATION
+================================================================================
+
+The backend is a REST API without a visual interface. Below are demonstrations
+of API functionality that can be tested using tools like Postman or curl:
+
+  Test 1: Health Check
+  - GET http://localhost:5001/
+  - Expected: { "message": "Meditation Guide API is running" }
+
+  Test 2: User Registration
+  - POST http://localhost:5001/api/auth/register
+  - Body: { "name": "Test User", "email": "test@email.com", "password": "123456" }
+  - Expected: 201 - { "message": "User registered successfully" }
+
+  Test 3: Duplicate Registration
+  - POST http://localhost:5001/api/auth/register (same email)
+  - Expected: 400 - { "message": "User already exists" }
+
+  Test 4: User Login
+  - POST http://localhost:5001/api/auth/login
+  - Body: { "email": "test@email.com", "password": "123456" }
+  - Expected: 200 - { "message": "Login successful", "token": "...", "user": {...} }
+
+  Test 5: Invalid Login
+  - POST http://localhost:5001/api/auth/login
+  - Body: { "email": "test@email.com", "password": "wrongpassword" }
+  - Expected: 401 - { "message": "Invalid email or password" }
+
+  Test 6: Get Profile (Authenticated)
+  - GET http://localhost:5001/api/auth/profile
+  - Header: Authorization: Bearer <token_from_login>
+  - Expected: 200 - { "name": "Test User", "email": "test@email.com", "createdAt": "..." }
+
+  Test 7: Get Profile (No Token)
+  - GET http://localhost:5001/api/auth/profile
+  - Expected: 401 - { "message": "Not authorized, no token" }
+
+  (Note: Attach Postman/curl screenshots when submitting.)
+
+
+5. DOCUMENTATION - APPLICATION WORKFLOW
+================================================================================
+
+5.1 Backend Workflow Summary
+-----------------------------
+
+  Step 1: Server Startup
+          - server.js loads environment variables from .env
+          - connectDB() establishes connection to MongoDB (meditationGuideDB)
+          - Express app is configured with CORS and JSON middleware
+          - Auth routes are mounted at /api/auth
+          - Server starts listening on port 5001
+
+  Step 2: User Registration Flow
+          - Client sends POST /api/auth/register with name, email, password
+          - Controller validates all required fields are present
+          - Checks if email already exists in the database
+          - Creates new User document (password auto-hashed by Mongoose pre-save hook)
+          - Returns success message (201) or appropriate error
+
+  Step 3: User Login Flow
+          - Client sends POST /api/auth/login with email and password
+          - Controller finds user by email in MongoDB
+          - Compares entered password with stored hash using bcrypt
+          - On match, generates JWT token (userId payload, 1-day expiry)
+          - Returns token and user info to client
+          - Client stores token locally for future authenticated requests
+
+  Step 4: Authenticated Request Flow
+          - Client sends request with Authorization: Bearer <token> header
+          - authMiddleware.protect() intercepts the request
+          - Extracts and verifies the JWT token
+          - Fetches the user from database (excluding password)
+          - Attaches user to request object (req.user)
+          - Passes control to the route handler (e.g., getProfile)
+
+  Step 5: Profile Retrieval
+          - After middleware authentication, getProfile reads req.user
+          - Returns user's name, email, and account creation date
+
+5.2 Database Schema
+--------------------
+
+  Collection: users
+
+  +-------------+----------+---------------------------------------------------+
+  | Field       | Type     | Constraints                                       |
+  +-------------+----------+---------------------------------------------------+
+  | _id         | ObjectId | Auto-generated by MongoDB                         |
+  | name        | String   | Required, trimmed                                 |
+  | email       | String   | Required, unique, trimmed, lowercase              |
+  | password    | String   | Required, min 6 chars, stored as bcrypt hash       |
+  | createdAt   | Date     | Defaults to Date.now                              |
+  | __v         | Number   | Mongoose version key (auto)                       |
+  +-------------+----------+---------------------------------------------------+
+
+5.3 Authentication Flow Diagram
+--------------------------------
+
+  Client                          Server                         MongoDB
+    |                               |                               |
+    |--- POST /register ----------->|                               |
+    |                               |--- User.findOne(email) ------>|
+    |                               |<-- null (not found) ----------|
+    |                               |--- User.create(data) -------->|
+    |                               |   (pre-save: bcrypt hash)     |
+    |                               |<-- user document -------------|
+    |<-- 201 "Registered" ----------|                               |
+    |                               |                               |
+    |--- POST /login -------------->|                               |
+    |                               |--- User.findOne(email) ------>|
+    |                               |<-- user document -------------|
+    |                               |--- bcrypt.compare() -------->  |
+    |                               |--- jwt.sign(userId) -------->  |
+    |<-- 200 { token, user } -------|                               |
+    |                               |                               |
+    |--- GET /profile ------------->|                               |
+    |   (Bearer token)              |--- jwt.verify(token) ------->  |
+    |                               |--- User.findById() ---------->|
+    |                               |<-- user (no password) --------|
+    |<-- 200 { name, email } -------|                               |
+    |                               |                               |
+
+5.4 Prerequisites to Run the Backend
+--------------------------------------
+  1. Node.js installed (v18+ recommended)
+  2. MongoDB installed and running locally on port 27017
+  3. Navigate to the backend/ directory
+  4. Run: npm install
+  5. Run: npm run dev    (development with auto-reload)
+     or:  npm start      (production)
+  6. Server will start on http://localhost:5001
+  7. MongoDB database "meditationGuideDB" will be created automatically
+     when the first user registers
+
+5.5 Key Design Decisions
+-------------------------
+  - Mongoose ODM: Provides schema validation, pre-save hooks, and instance
+    methods for clean data modeling.
+  - bcryptjs over bcrypt: Pure JavaScript implementation, no native build
+    dependencies, easier cross-platform installation.
+  - JWT with 1-day expiry: Balances security and user convenience; users
+    stay logged in for a full day without re-authentication.
+  - Stateless authentication: No server-side session storage needed; the
+    JWT token contains all necessary user identification.
+  - MVC architecture: Clean separation of concerns with models, controllers,
+    routes, and middleware in separate directories.
+  - CORS enabled globally: Allows the Flutter app (running on different
+    ports/origins) to communicate with the API.
+
+================================================================================
+                          END OF BACKEND DOCUMENTATION
+================================================================================

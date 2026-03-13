@@ -1,0 +1,331 @@
+================================================================================
+              MEDITATION GUIDE - FRONTEND DOCUMENTATION
+              Flutter Mobile Application Report
+================================================================================
+
+
+1. PROBLEM UNDERSTANDING
+================================================================================
+
+Case Study: Meditation Guide Mobile Application
+
+The objective of this case study is to develop a cross-platform mobile
+application using Flutter that helps users practice mindfulness and meditation.
+The app provides guided meditation sessions with audio playback, a customizable
+countdown timer for self-paced meditation, and progress tracking to monitor
+the user's meditation journey. The frontend communicates with a Node.js/Express
+backend API for user authentication (registration, login, and profile retrieval)
+and stores session progress locally on the device using SharedPreferences.
+
+Key Goals:
+- Provide an intuitive and calming interface for meditation
+- Support user registration and login via a REST API backend
+- Offer pre-built guided meditation sessions with audio playback
+- Include a flexible countdown timer for custom meditation durations
+- Track and display user progress (total minutes, sessions, streak)
+- Persist authentication state and progress data locally on the device
+
+
+2. APPLICATION DESIGN
+================================================================================
+
+2.1 UI Layout
+-------------
+
+The application follows a clean, calming green-themed design using Material 3.
+The primary color palette uses shades of green (#4CAF50, #2E7D32, #81C784)
+with a soft mint background (#F1F8F4) to create a peaceful visual experience.
+
+Theme Configuration:
+  - Primary Color:       #4CAF50 (Green)
+  - Secondary Color:     #81C784 (Light Green)
+  - Surface Color:       #F1F8F4 (Mint White)
+  - Dark Accent:         #2E7D32 (Dark Green)
+  - Font Family:         Roboto
+  - Design System:       Material 3 with rounded corners (16-24px radius)
+
+Screen Inventory:
+  1. Splash Screen       - App branding with green gradient, spa icon, tagline
+  2. Login Screen        - Email and password form with validation
+  3. Register Screen     - Name, email, password form with validation
+  4. Home Screen         - Main dashboard with greeting, quotes, guided sessions
+  5. Meditation Player   - Audio player with play/pause/stop controls
+  6. Timer Screen        - Countdown timer with duration selection (5/10/15/20 min)
+  7. Progress Screen     - Stats display (streak, total minutes, total sessions)
+
+
+2.2 Navigation Flow
+-------------------
+
+  App Launch
+      |
+      v
+  [Splash Screen] -- (2 second delay) --> checks login status
+      |                                         |
+      |--- User IS logged in -----------------> [Home Screen]
+      |                                              |
+      |--- User NOT logged in ----------------> [Login Screen]
+                                                     |
+                  +----------------------------------+------------------+
+                  |                                                     |
+                  v                                                     v
+         [Login Screen]                                        [Register Screen]
+         - Enter email/password                                - Enter name/email/password
+         - Tap "Login" -> API call                             - Tap "Register" -> API call
+         - On success -> Home Screen                           - On success -> Login Screen
+         - "Don't have account?" -> Register Screen            - "Already have account?" -> Login Screen
+
+
+  [Home Screen] (Bottom Navigation Bar with 3 tabs)
+      |
+      +--- Tab 0: HOME
+      |       - Greeting (Good Morning/Afternoon/Evening + user name)
+      |       - Daily Inspiration quote card (random motivational quote)
+      |       - Guided Sessions list (4 meditation cards)
+      |       - Tap a session card -> [Meditation Player Screen]
+      |       - Logout button (top right) -> clears storage -> Login Screen
+      |
+      +--- Tab 1: TIMER
+      |       - Duration selector chips: 5, 10, 15, 20 minutes
+      |       - Circular countdown timer with progress ring
+      |       - Play/Stop button
+      |       - On completion -> saves session -> shows completion dialog
+      |
+      +--- Tab 2: PROGRESS
+              - Streak card (days of consecutive meditation)
+              - Total Minutes stat card
+              - Total Sessions stat card
+              - Encouragement card with dynamic messages
+
+
+3. IMPLEMENTATION
+================================================================================
+
+3.1 Technology Stack
+--------------------
+  - Framework:        Flutter (Dart SDK ^3.10.7)
+  - State Management: setState (StatefulWidget)
+  - HTTP Client:      http package (^1.1.0)
+  - Audio Player:     audioplayers package (^6.0.0)
+  - Local Storage:    shared_preferences package (^2.2.2)
+  - Icons:            Material Icons (cupertino_icons ^1.0.8)
+  - Design:           Material 3 (useMaterial3: true)
+
+3.2 Project Structure
+---------------------
+  frontend/meditation_guide_app/lib/
+  |
+  +-- main.dart                          Entry point, app theme, route definitions
+  |
+  +-- models/
+  |   +-- meditation_model.dart          MeditationModel class with static session data
+  |
+  +-- screens/
+  |   +-- splash_screen.dart             Splash screen with auto-navigation
+  |   +-- login_screen.dart              Login form with API integration
+  |   +-- register_screen.dart           Registration form with API integration
+  |   +-- home_screen.dart               Main screen with bottom navigation (3 tabs)
+  |   +-- meditation_player_screen.dart  Audio player for guided sessions
+  |   +-- timer_screen.dart              Countdown timer for custom meditation
+  |   +-- progress_screen.dart           Stats and progress tracking display
+  |
+  +-- services/
+  |   +-- api_service.dart               HTTP client for backend API communication
+  |   +-- storage_service.dart           SharedPreferences wrapper for local storage
+  |
+  +-- widgets/
+      +-- custom_button.dart             Reusable styled button widget
+      +-- meditation_card.dart           Card widget for meditation session display
+
+3.3 Features Implemented
+------------------------
+
+  A. User Authentication
+     - User registration with name, email, and password
+     - Form validation (required fields, email format, password min 6 chars)
+     - User login with email and password
+     - JWT token storage for session persistence
+     - Auto-login check on app launch (Splash Screen)
+     - Logout functionality (clears stored token and user data)
+
+  B. Guided Meditation Sessions
+     - 4 pre-configured meditation sessions:
+       1. "5 Minute Relaxation" (5 min, meditation1.wav)
+       2. "10 Minute Stress Relief" (10 min, meditation2.wav)
+       3. "15 Minute Deep Meditation" (15 min, meditation1.wav)
+       4. "Sleep Meditation" (20 min, meditation2.wav)
+     - Audio playback using audioplayers package (AssetSource)
+     - Play, Pause, and Stop controls
+     - Real-time progress bar with elapsed/total time display
+     - Session completion tracking (saves to local storage)
+
+  C. Meditation Timer
+     - Selectable duration: 5, 10, 15, or 20 minutes
+     - Visual countdown with circular progress indicator
+     - Start and Stop controls
+     - Completion dialog with congratulatory message
+     - Automatic session recording on completion
+
+  D. Progress Tracking
+     - Total meditation minutes tracked
+     - Total number of sessions completed
+     - Daily streak counter (consecutive days of meditation)
+     - Dynamic encouragement messages based on session count:
+       * 0 sessions:  "Begin Your Journey"
+       * 1-4 sessions: "Great Start!"
+       * 5-14 sessions: "Building a Habit!"
+       * 15+ sessions: "Mindfulness Master!"
+     - All data persisted locally using SharedPreferences
+
+  E. Platform-Aware API Configuration
+     - Automatic base URL detection:
+       * Web / iOS Simulator: http://localhost:5001/api/auth
+       * Android Emulator:    http://10.0.2.2:5001/api/auth
+
+  F. Daily Inspiration
+     - 8 motivational quotes randomly displayed on home screen
+     - Time-based greeting (Good Morning/Afternoon/Evening)
+
+3.4 API Integration
+-------------------
+  The frontend communicates with the backend via the ApiService class:
+
+  +---------------------+--------+----------------------------+
+  | Endpoint            | Method | Purpose                    |
+  +---------------------+--------+----------------------------+
+  | /api/auth/register  | POST   | Register new user          |
+  | /api/auth/login     | POST   | Login and receive JWT      |
+  | /api/auth/profile   | GET    | Fetch user profile (auth)  |
+  +---------------------+--------+----------------------------+
+
+  On successful login, the JWT token and user info (name, email) are saved
+  to SharedPreferences via StorageService.
+
+3.5 Local Storage Schema (SharedPreferences)
+---------------------------------------------
+  +---------------------------+----------+-----------------------------------+
+  | Key                       | Type     | Description                       |
+  +---------------------------+----------+-----------------------------------+
+  | jwt_token                 | String   | JWT authentication token          |
+  | user_name                 | String   | Logged-in user's name             |
+  | user_email                | String   | Logged-in user's email            |
+  | total_minutes             | int      | Cumulative meditation minutes     |
+  | total_sessions            | int      | Total completed sessions          |
+  | streak                    | int      | Consecutive days of meditation    |
+  | last_meditation_date      | String   | Last session date (YYYY-M-D)      |
+  +---------------------------+----------+-----------------------------------+
+
+3.6 Assets
+----------
+  - assets/audio/meditation1.wav   (used by sessions 1 and 3)
+  - assets/audio/meditation2.wav   (used by sessions 2 and 4)
+
+
+4. SCREENSHOTS / DEMONSTRATION
+================================================================================
+
+The following screens demonstrate the functionality of the application:
+
+  Screen 1: Splash Screen
+  - Green gradient background with spa icon
+  - App title "Meditation Guide" and subtitle "Find your inner peace"
+  - Auto-redirects after 2 seconds
+
+  Screen 2: Login Screen
+  - Email and Password input fields with validation
+  - Green "Login" button
+  - Link to Register Screen at the bottom
+  - Error snackbar on failed login
+
+  Screen 3: Register Screen
+  - Full Name, Email, and Password input fields with validation
+  - Green "Register" button
+  - Link to Login Screen at the bottom
+  - Success snackbar on successful registration
+
+  Screen 4: Home Screen (Home Tab)
+  - Personalized greeting with user's name (e.g., "Good Morning, John")
+  - Daily Inspiration card with random motivational quote
+  - "Guided Sessions" section with 4 meditation cards
+  - Logout button in the top-right corner
+  - Bottom navigation bar (Home, Timer, Progress)
+
+  Screen 5: Meditation Player Screen
+  - Large circular spa icon (animates size when playing)
+  - Duration label and elapsed time display (MM:SS format)
+  - Linear progress bar showing playback position
+  - Control buttons: Stop, Play/Pause, Complete (checkmark)
+  - Back button returns to home
+
+  Screen 6: Timer Screen
+  - Duration selector chips (5 min, 10 min, 15 min, 20 min)
+  - Large circular countdown timer with progress ring
+  - "Ready" / "Meditating..." status text
+  - Play button (green) / Stop button (red)
+  - Completion dialog with "Great job!" message
+
+  Screen 7: Progress Screen
+  - Streak card (green gradient) showing days streak with fire icon
+  - Total Minutes and Total Sessions stat cards side by side
+  - Encouragement card with trophy icon and dynamic messages
+
+  (Note: Attach actual screenshots of each screen when submitting.)
+
+
+5. DOCUMENTATION - APPLICATION WORKFLOW
+================================================================================
+
+5.1 Application Workflow Summary
+---------------------------------
+
+  Step 1: User launches the app and sees the Splash Screen for 2 seconds.
+          The app checks SharedPreferences for an existing JWT token.
+
+  Step 2: If no token exists, the user is directed to the Login Screen.
+          New users can navigate to the Register Screen to create an account
+          by providing name, email, and password. The app calls POST
+          /api/auth/register on the backend. On success, user returns to login.
+
+  Step 3: User enters email and password on the Login Screen. The app calls
+          POST /api/auth/login on the backend. On success, the JWT token and
+          user info are stored in SharedPreferences, and the user is navigated
+          to the Home Screen.
+
+  Step 4: The Home Screen displays a time-based greeting, a random daily
+          inspiration quote, and a list of 4 guided meditation sessions.
+          User can select any session to open the Meditation Player.
+
+  Step 5: In the Meditation Player, the user can play, pause, or stop the
+          audio. A progress bar and timer show the current playback position.
+          When the audio completes (or user taps the checkmark), the session
+          is recorded in SharedPreferences (minutes added, session count
+          incremented, streak updated).
+
+  Step 6: User can switch to the Timer tab to run a self-paced meditation.
+          They select a duration (5/10/15/20 min), start the countdown, and
+          meditate until the timer completes. On completion, a dialog appears
+          and the session is saved to local storage.
+
+  Step 7: The Progress tab displays cumulative stats - total minutes
+          meditated, number of sessions completed, and current streak.
+          Encouragement messages update dynamically based on progress.
+
+  Step 8: User can log out at any time using the logout button on the
+          Home Screen. This clears the JWT token and user info from
+          SharedPreferences and redirects to the Login Screen.
+
+5.2 Key Design Decisions
+-------------------------
+  - SharedPreferences for local data: Progress data is stored on-device for
+    offline access and instant loading without API calls.
+  - JWT-based authentication: Secure, stateless token stored locally to
+    maintain login sessions across app restarts.
+  - Platform-aware API URLs: Automatic detection of Android emulator vs
+    iOS simulator vs web to use the correct localhost address.
+  - Static meditation data: Session metadata is hardcoded in MeditationModel
+    for simplicity; audio files are bundled as app assets.
+  - Material 3 theming: Consistent, modern UI with a calming green palette.
+
+================================================================================
+                          END OF FRONTEND DOCUMENTATION
+================================================================================
